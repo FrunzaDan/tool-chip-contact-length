@@ -9,15 +9,15 @@ description = "Computer-vision pipeline that measures Tool-Chip Contact Length f
 readme = "README.md"
 requires-python = ">=3.11"
 dependencies = [
-    "opencv-python",
-    "numpy",
+    "opencv-python>=5.1.0.95",
+    "numpy>=2.5.5",
 ]
 
 [project.urls]
 Repository = "https://github.com/FrunzaDan/tool-chip-contact-length"
 
 [project.optional-dependencies]
-dev = ["pytest", "ruff", "mypy"]
+dev = ["pytest>=9.2.0", "ruff>=0.17.7", "mypy>=2.4.1"]
 
 [tool.pytest.ini_options]
 pythonpath = ["src"]
