@@ -164,5 +164,6 @@ cython_debug/
 .ruff_cache/
 Output/folder_hough_results/*.bmp
 Output/folder_plot_results/*.png
+Output/results.csv
 Input/
 Logs/*.log

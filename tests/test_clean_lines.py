@@ -4,8 +4,8 @@ from hough_lines import clean_lines
 
 
 def _as_hough_lines(segments: list[tuple[int, int, int, int]]) -> np.ndarray:
-    """Build an array shaped like cv2.HoughLinesP's output: (N, 1, 4)."""
-    return np.array([[segment] for segment in segments], dtype=np.int32)
+    """Build an array shaped like detect_hough_lines' output: (N, 4)."""
+    return np.array(segments, dtype=np.int32).reshape(-1, 4)
 
 
 def test_collapses_near_duplicate_angles_to_one_line():
@@ -39,7 +39,7 @@ def test_keeps_lines_with_distinct_angles():
 
 
 def test_empty_input_returns_empty_array_with_expected_shape():
-    hough_lines = np.empty((0, 1, 4), dtype=np.int32)
+    hough_lines = np.empty((0, 4), dtype=np.int32)
 
     cleaned = clean_lines(hough_lines)
 

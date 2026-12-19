@@ -2,42 +2,108 @@
 
 ## What it is
 
-How the project's dependencies, run script, code-quality tooling (tests, linter, type checker), and editor integration fit together — the "getting it running" concept, as opposed to the image-processing pipeline itself.
+How the project's dependencies, the two Bash scripts (`run.sh` to run, `build.sh` to check), the code-quality tools (Ruff, mypy, pytest) and the VS Code config fit together. This is the "getting it running" concept, as opposed to the image-processing pipeline itself.
 
 ## Key files / paths
 
-- `pyproject.toml` — PEP 621 manifest: runtime deps (`opencv-python`, `numpy`), a `dev` extra (`pytest`, `ruff`, `mypy`), and all tool config: `[tool.pytest.ini_options]` (`pythonpath = ["src"]`, `testpaths = ["tests"]`), `[tool.ruff]`, `[tool.mypy]`. No `[build-system]` table, since the app runs as scripts, not an installed package.
-- `run.sh` — cross-platform setup + run script (Bash).
-- `build.sh` — dev checks (Bash): sets up `.venv`, then Ruff, mypy, pytest.
-- `src/main.py` — the entry point both `run.sh` and the VS Code debug config execute.
-- `src/logging_config.py` — `configure_logging()`, called once by `main()`.
-- `tests/` — pytest unit tests (see [[known_gaps]] for what they don't cover).
-- `.vscode/launch.json` — F5 debug config: runs `src/main.py` with cwd `src/`, `preLaunchTask` = `Install Python Dependencies`, `postDebugTask` = `Clean Python Project`.
-- `.vscode/tasks.json` — `Install Python Dependencies` (`pip install -e '.[dev]'` into `.venv`), `Clean Python Project` (deletes pytest/mypy/ruff caches), `Lint & Format (ruff)`, `Type Check (mypy)`, `Run Tests (pytest)`.
-- `.vscode/settings.json` — the interpreter is `.venv/bin/python`, and `src` is on Pylance's import path (mirroring pytest's `pythonpath`). Ruff as the Python formatter; on save: format, fix lint issues, sort imports. Type inlay hints.
-- `.vscode/extensions.json` — recommends the Python, Ruff, and Mypy Type Checker extensions.
-- `.gitignore` — ignores `Input/`, `Logs/*.log`, and generated `Output/` images. `Input/Complete_Dataset.zip` (the sample dataset, ~100 MB) and `Input/uncompress_here` are force-added despite the `Input/` rule, so a clone has the zip but not the extracted `Complete_Dataset/` folder.
+- `pyproject.toml`: PEP 621 manifest with no `[build-system]` table, since the app runs as scripts rather than as an installed package.
+  - `requires-python = ">=3.11"`.
+  - Runtime deps: `opencv-python>=5.1.0.95`, `numpy>=2.5.5`.
+  - `dev` extra: `pytest>=9.2.0`, `ruff>=0.17.7`, `mypy>=2.4.1`.
+  - Tool config: `[tool.pytest.ini_options]` (`pythonpath = ["src"]`, `testpaths = ["tests"]`), `[tool.ruff]` (`src = ["src"]`), `[tool.ruff.lint]`, `[tool.ruff.lint.pydocstyle]`, `[tool.ruff.lint.per-file-ignores]`, `[tool.mypy]` (`files = ["src"]`, `strict = true`).
+- `run.sh`: setup and run script (Bash, `set -eu`).
+- `build.sh`: dev checks (Bash, `set -euo pipefail`). Sets up `.venv`, then runs Ruff, mypy, pytest.
+- `src/main.py`: the entry point that both `run.sh` and the VS Code debug config execute, with cwd `src/`.
+- `src/logging_config.py`: `configure_logging()`, called once by `main()`. See [index.md → Logging](index.md#logging).
+- `tests/`: 31 pytest unit tests in 8 files. See [index.md → Test suite](index.md#test-suite) and [known_gaps.md](known_gaps.md).
+- `.vscode/launch.json`: one F5 debug config, `Python Debugger: main.py`.
+- `.vscode/tasks.json`: five shell tasks (see below).
+- `.vscode/settings.json`: interpreter, import paths, Ruff on save, mypy extension settings.
+- `.vscode/extensions.json`: recommends `ms-python.python`, `charliermarsh.ruff` and `ms-python.mypy-type-checker`.
+- `.gitignore`: ignores `.venv`, `Input/`, `Logs/*.log`, `Output/folder_hough_results/*.bmp`, `Output/folder_plot_results/*.png`, `Output/results.csv`, `*.egg-info/`, `.ruff_cache/`, `.mypy_cache/`, `.pytest_cache/` and `.DS_Store`. `Input/Complete_Dataset.zip` (~100 MB, 404 frames) and `Input/uncompress_here` are force-added despite the `Input/` rule, so a clone has the zip but not the extracted `Complete_Dataset/` folder. `Logs/.gitkeep` keeps the empty `Logs/` folder in git.
 
 ## How it works
 
-- `run.sh` is the primary entry point:
-  1. Finds a Python 3.11+ interpreter (`python3`, then `python`). 3.11+ is required only so it can read `pyproject.toml` with the standard-library `tomllib`. Also logs OS, interpreter path/implementation/version and `pip --version`. Then creates `.venv` with it if missing (the same one VS Code uses) and switches to `.venv`'s Python for everything after, so nothing is installed into the system interpreter.
-  2. Reads `[project.dependencies]`, checks each with `pip show` (logging version + location), and `pip install`s only the missing ones, into `.venv`.
-  3. `cd src && python main.py`, tee'ing output into `Logs/run_<timestamp>.log`.
-  4. Prints a summary: input `.bmp` count, result/plot files created *by this run* (compared against a temp marker file's mtime), image-processing time, total time. Exits with the app's exit code.
-- `main()` calls `configure_logging()` (root logger → console + `Logs/TCCL_process_<timestamp>.log`), then `folder_loop.process_folder()`.
-- `main()` returns an exit code, passed to `sys.exit`: `0` on success, `1` if the batch itself failed (e.g. missing input folder). A failure on a single image does not change the exit code. `run.sh` passes it through.
-- `build.sh` is the check entry point (also called by the workspace-level `build-all.sh`): finds Python 3.11+, creates `.venv` if missing, runs `pip install -e '.[dev]'` into it (the same install as the VS Code task), then `ruff check .`, `ruff format --check .`, `mypy` and `pytest` through `.venv`'s Python, stopping at the first failure. `--skip-tests` skips pytest. It never runs `src/main.py`.
-- The VS Code debug config takes a different path: its `preLaunchTask` runs `pip install -e '.[dev]'` into `.venv` (`source .venv/bin/activate`), rather than reusing `run.sh`.
-- Dev setup: `pip install -e '.[dev]'` (quote it in zsh). Editable install works without a `[build-system]` table because pip falls back to setuptools; it leaves a git-ignored `src/*.egg-info/`.
-- Tests: `python3 -m pytest` from the repo root. `pythonpath = ["src"]` makes the flat `src/` modules importable (`import hough_lines`, etc.) even without installing the project.
-- Linting and formatting: [Ruff](https://docs.astral.sh/ruff/) does both — `ruff check .` (add `--fix` to auto-fix) and `ruff format .`. It replaces Black (formatter), isort, flake8, and pydocstyle. Enabled rule sets (`[tool.ruff.lint] select`): pycodestyle `E`/`W`, pyflakes `F`, isort `I`, pep8-naming `N`, pydocstyle `D` (PEP 257 convention), pyupgrade `UP`, bugbear `B`, simplify `SIM`, blind-except `BLE`, logging-format `G`, pathlib `PTH`, bandit `S`, comprehensions `C4`, pie `PIE`, perflint `PERF`, NumPy `NPY`, pytest-style `PT`, return `RET`, unused-arguments `ARG`, pylint errors/warnings `PLE`/`PLW`, and Ruff's own `RUF`. Per-file ignores: `tests/*` skips `D`, `S101` (assert) and `ARG`; `src/random_color.py` skips `S311` (non-crypto random). Line length is Ruff's default, 88.
-- Type checking: `mypy` (config `files = ["src"]`, `strict = true`). OpenCV's bundled stubs type most return values as a broad `MatLike`, so results are narrowed to `npt.NDArray[np.uint8]` / `NDArray[np.int32]` with `typing.cast` where they come out of `cv2` calls.
-- Importing modules in tests has one side effect: importing `folder_loop` (directly, or via `hough_lines`/`plot`/`process_image`) creates `Output/folder_hough_results/` and `Output/folder_plot_results/`. Logging is *not* configured on import, so tests don't create log files.
+### Python version
+
+- 3.11 is the floor everywhere: `requires-python`, `MIN_PYTHON="3.11"` in `build.sh`, and `MIN_PYTHON_MAJOR=3`/`MIN_PYTHON_MINOR=11` in `run.sh`. The reason given in both scripts is that `run.sh` reads `pyproject.toml` with the standard-library `tomllib`, which arrived in 3.11.
+- Both scripts check the version twice: first for the interpreter found on `PATH` (`python3`, then `python`), then for `.venv`'s own Python. A `.venv` that is broken or too old is an error ("Delete it and re-run"); it is not rebuilt automatically.
+- Installed versions as of 2026-12-19: Python 3.14.11, numpy 2.5.5, OpenCV 5.1.0, pytest 9.2.0, ruff 0.17.7, mypy 2.4.1. `./build.sh` passes with them. OpenCV 5.x changed `HoughLinesP`'s output shape from `(N, 1, 4)` to `(N, 4)`; `detect_hough_lines` normalizes both, so line detection works with OpenCV 4 and 5 (see [index.md step 9](index.md#9-hough-line-detection-and-measurement-hough_linespy)). A full run of the 404-frame dataset with OpenCV 5.1.0 exits 0 and writes 302 result images, 404 plots and 404 rows to `Output/results.csv` (`ok` = 302, `suspect` = 5, `no_vertical_line` = 94, `no_horizontal_line` = 3).
+
+### `run.sh`: the primary entry point
+
+1. **Setup.** Resolves `SCRIPT_DIR`, so it works from any cwd. Runs `mkdir -p Logs` and opens `Logs/run_<YYYY-MM-DD_HH-MM-SS>.log`. Every `log` line goes to the console *and* that file (`tee -a`).
+2. **Interpreter.** Finds `python3` or `python` and logs OS/arch (`uname`), interpreter path, implementation and full version, then enforces 3.11+. Creates `.venv` with it if missing (failure → see run log). From then on it uses `.venv/bin/python`, or `.venv/Scripts/python.exe` under Git Bash on Windows. It checks that `pip --version` works and suggests `ensurepip` if not.
+3. **Dependency check.** Loads `[project.dependencies]` via an inline `tomllib` snippet, one spec per line. For each spec, `sed` strips everything from the first `<>=!~;[` to get the bare package name. Then `pip show <name>`: found → `[OK]` with installed version and location; not found → `[MISSING]`. Missing specs are installed with their full version spec (`pip install "numpy>=2.5.5"`), with pip's output going only to the run log, and the new versions are logged as `[INSTALLED]`. It installs runtime deps only, never the `dev` extra.
+4. **Run.** Creates a marker temp file `Logs/.output_marker.XXXXXX`, then `cd src && "$PYTHON_BIN" main.py 2>&1 | tee -a run.log`. It uses `set +e` and `${PIPESTATUS[0]}` to capture the app's exit code through the pipe.
+5. **Summary.** Input count is `find Input/Complete_Dataset -maxdepth 1 -type f -iname "*.bmp"`, which is case-insensitive, unlike the app. Result and plot counts are files in the two `Output/` folders `-newer` than the marker, i.e. created by *this* run. It then logs the path of `Output/results.csv` (`Measurements table:`), which it doesn't count or check, then image-processing time and total script time (`1h 02m 03s` / `2m 03s` / `45s`) and the run-log path, then deletes the marker.
+6. **Exit.** If the app's exit code is nonzero, it logs `ERROR: Application exited with status <n>` and exits with that code. Otherwise it logs success and `===== TCCL run script finished =====`.
+
+### `main()` exit code
+
+`main()` returns an exit code, passed to `sys.exit`: `0` on success, `1` if the batch itself failed (e.g. missing `Input/Complete_Dataset/`). A failure on a single image does not change it. `run.sh` passes it through.
+
+### `build.sh`: the check entry point
+
+It never runs `src/main.py` or touches the dataset. Its only option is `--skip-tests`; any other argument prints usage and exits 1. It prints five numbered stages and stops at the first failure:
+
+1. `[1/5] Checking prerequisites`: finds `python3`/`python` and enforces 3.11+.
+2. `[2/5] Installing dependencies into .venv`: creates `.venv` if missing, verifies its Python, then `pip install --quiet --disable-pip-version-check -e '.[dev]'`. This is the same install as the VS Code task, run on every build, so it is idempotent but not instant.
+3. `[3/5] ... (Ruff)`: `ruff check .` then `ruff format --check .`. The check reports problems and never modifies files. `ruff check` lints the 17 `.py` files (and `pyproject.toml`). `ruff format` also includes the repo's Markdown files (`*.md`), where it checks Python code blocks.
+4. `[4/5] Type-checking (mypy)`: bare `mypy`, which picks up `files = ["src"]` from config.
+5. `[5/5] Running unit tests (pytest)`: `pytest`, or `Skipped (--skip-tests)`.
+
+All tools run as `"$VENV_PYTHON" -m <tool>`, so no venv activation is needed. Last verified result (2026-12-19): Ruff "All checks passed!" with 28 files already formatted (17 `.py` + 11 `.md`), mypy "Success: no issues found in 9 source files", pytest 31 passed, "Build complete.", exit 0. The workspace-level `build-all.sh` one folder up (outside this repo) also invokes it.
+
+### Editable install
+
+`pip install -e '.[dev]'` (quote it in zsh) works without a `[build-system]` table because pip falls back to setuptools. Setuptools auto-discovers `src/` and leaves a git-ignored `src/tool_chip_contact_length.egg-info/`. Nothing imports the project as a package; the install exists to pull in the deps and dev tools.
+
+### pytest
+
+Run from the repo root: `./build.sh`, `.venv/bin/python -m pytest`, or `pytest` in an activated venv. `pythonpath = ["src"]` puts `src/` on `sys.path`, so the flat modules import as `import hough_lines` without installing the project. `testpaths = ["tests"]` limits collection to `tests/`. No other pytest options or plugins are configured.
+
+### Ruff
+
+[Ruff](https://docs.astral.sh/ruff/) is both linter and formatter, replacing Black, isort, flake8 and pydocstyle. `src = ["src"]` makes the `src/` modules sort as first-party imports.
+
+- **Enabled rule sets** (`select`): pycodestyle `E`/`W`, pyflakes `F`, isort `I`, pep8-naming `N`, pydocstyle `D` (`convention = "pep257"`), pyupgrade `UP`, bugbear `B`, simplify `SIM`, blind-except `BLE` (a broad `except Exception` must log a traceback or re-raise), logging-format `G` (lazy `%` args, no f-strings), pathlib `PTH`, bandit `S`, comprehensions `C4`, pie `PIE`, perflint `PERF`, NumPy `NPY`, pytest-style `PT`, return `RET`, unused-arguments `ARG`, pylint errors/warnings `PLE`/`PLW`, and Ruff's own `RUF`.
+- **Per-file ignores:** `tests/*` skips `D` (no docstrings needed), `S101` (`assert`) and `ARG` (monkeypatched stand-ins ignore their args). `src/random_color.py` skips `S311` (non-cryptographic `random`).
+- **Defaults:** no `line-length` or `target-version` is set. Line length is Ruff's default, 88, and the target version is inferred from `requires-python` (3.11), which is what `UP` modernizes toward.
+
+### mypy
+
+`strict = true`, `files = ["src"]`, so only `src/` is type-checked, not `tests/`. OpenCV's bundled stubs type most return values as a broad `MatLike`, so results are narrowed with `typing.cast` to `npt.NDArray[np.uint8]` (images) or `npt.NDArray[np.int32] | None` (`HoughLinesP`). `_run_step`'s `ParamSpec`/`Literal` typing lets mypy narrow each step's result after the `_STEP_FAILED` check.
+
+### VS Code
+
+- **`launch.json`:** `Python Debugger: main.py` (`type: debugpy`). Runs `${workspaceFolder}/src/main.py` with cwd `src/` in the integrated terminal, with `justMyCode: true` and no args. The `preLaunchTask` is `Install Python Dependencies` and the `postDebugTask` is `Clean Python Project`, so caches are wiped after every debug session.
+- **`tasks.json`:** every task starts with `source .venv/bin/activate`.
+
+  | Task | Group | Command (after activate) | Notes |
+  |---|---|---|---|
+  | `Install Python Dependencies` | build | `pip3 install -e '${workspaceFolder}[dev]'` | Same install as `build.sh` stage 2 |
+  | `Clean Python Project` | none | `rm -rf .pytest_cache .mypy_cache .ruff_cache` | Leaves `__pycache__/`, `*.egg-info/`, `.venv`, `Output/`, `Logs/` |
+  | `Lint & Format (ruff)` | build | `ruff check --fix` then `ruff format` on the workspace | **Modifies files**, unlike `build.sh`'s `--check` |
+  | `Type Check (mypy)` | build | `cd ${workspaceFolder} && mypy` | Same as `build.sh` stage 4 |
+  | `Run Tests (pytest)` | test | `cd ${workspaceFolder} && pytest` | Same as `build.sh` stage 5 |
+
+- **`settings.json`:**
+  - `python.defaultInterpreterPath` is `${workspaceFolder}/.venv/bin/python` and `python-envs.defaultEnvManager` is venv.
+  - `python.analysis.extraPaths: ["src"]` puts `src/` on Pylance's import path, mirroring pytest's `pythonpath`. Return-type and variable-type inlay hints are on.
+  - For Python files the formatter is Ruff, with `formatOnSave`. `codeActionsOnSave` runs `source.fixAll.ruff` and `source.organizeImports.ruff` set to `"explicit"`, i.e. on a manual save, not on auto-save.
+  - `mypy-type-checker.importStrategy: fromEnvironment` makes the mypy extension use the mypy installed in the selected interpreter (`.venv`), the same version `build.sh` uses.
 
 ## Gotchas / conventions
 
-- Dependency-install logic exists in two independent places: `run.sh` (runtime deps only, installs just what's missing) and `pip install -e '.[dev]'`, run by both `build.sh` and the VS Code task. Both are driven by `pyproject.toml`.
-- The VS Code tasks assume a `.venv/` at the repo root and a POSIX shell (`source .venv/bin/activate`); they won't work on plain Windows cmd/PowerShell without edits. `run.sh` and `build.sh` require Bash (WSL or Git Bash on Windows).
-- Modules in `src/` import each other as top-level modules (`import folder_loop`), so the app must run with `src/` as cwd or on `sys.path` — `run.sh`, `launch.json`, and pytest's `pythonpath` all arrange that.
-- There are no git hooks or CI: the checks run only when invoked by hand or through the VS Code tasks. Ruff also formats and fixes files on save in VS Code (`.vscode/settings.json`).
+- **Two independent install paths, both driven by `pyproject.toml`:**
+  - `run.sh` installs runtime deps only, and only the missing ones.
+  - `pip install -e '.[dev]'`, run by `build.sh` and the VS Code task, installs everything every time.
+- **`run.sh`'s check is presence-only.** `pip show` succeeds for any installed version, so an existing `numpy` older than the `>=2.5.5` floor is reported `[OK]` and not upgraded. Run `./build.sh` (or `pip install -e .`) to enforce the floors.
+- **The VS Code tasks assume `.venv` already exists.** `source .venv/bin/activate` fails on a fresh clone, so the debug config's `preLaunchTask` fails too. Run `./build.sh` or `./run.sh` once first; both create `.venv`.
+- **The VS Code tasks and `defaultInterpreterPath` use POSIX venv paths** (`.venv/bin/...`), so they won't work from plain Windows cmd/PowerShell without edits. `run.sh` and `build.sh` require Bash (WSL or Git Bash on Windows) and do handle the `Scripts/python.exe` layout.
+- **The modules in `src/` import each other as top-level names** (`import folder_loop`), so `src/` must be on `sys.path`. Running the script (`python src/main.py`, from any cwd) puts it there automatically, and data paths come from `__file__`, so cwd doesn't matter. `run.sh`'s `cd src` and `launch.json`'s `cwd: src` are therefore not required. Pytest needs `pythonpath = ["src"]` because it doesn't run a script. `python -m src.main` does not work, since `src` is not a package.
+- **Importing modules has one side effect:** importing `folder_loop` (directly, or via `hough_lines`/`plot`/`process_image`) creates `Output/folder_hough_results/` and `Output/folder_plot_results/`. `Output/results.csv` is written only by `process_folder`; `tests/test_folder_loop.py` points it at `tmp_path`. Logging is *not* configured on import, so tests don't create log files.
+- **Docs are part of the build.** Ruff's formatter picks up every `*.md` file, so a Python-fenced code block in a doc that isn't Ruff-formatted fails `./build.sh` stage 3. The docs here use unlabeled fences for pseudo-code, which Ruff leaves alone.
+- **No git hooks or CI:** the checks run only when invoked by hand, through `build.sh`, or through the VS Code tasks. VS Code also formats and fixes files on save.
+- **Use the venv's Python, not the system `python3`.** The system interpreter usually lacks the deps, and package-managed Pythons such as Homebrew's refuse a global `pip install` (PEP 668).

@@ -13,6 +13,7 @@ import numpy.typing as npt
 import contours
 import hough_lines
 import plot
+from measurement import Measurement, MeasurementStatus
 
 logger = logging.getLogger(__name__)
 
@@ -51,6 +52,9 @@ class _StepFailed(enum.Enum):
 # Sentinel distinguishing "the step raised and was already logged" from "the
 # step legitimately returned None" (only the plot step does the latter).
 _STEP_FAILED = _StepFailed.STEP_FAILED
+
+# What process_image returns when a step fails (already logged by _run_step).
+_STEP_ERROR = Measurement(MeasurementStatus.ERROR)
 
 
 def _run_step(
@@ -125,49 +129,50 @@ def _read_image(image_path: Path) -> npt.NDArray[np.uint8] | None:
     return cast(npt.NDArray[np.uint8] | None, image)
 
 
-def process_image(image_path: Path) -> None:
-    """Run the full pipeline on one image.
+def process_image(image_path: Path) -> Measurement:
+    """Run the full pipeline on one image and return its Measurement.
 
     Preprocesses the image, measures the contact length (saving the annotated
     result), and saves the diagnostic plot. Any step's failure is logged and
-    stops processing of this image only.
+    stops processing of this image only, giving an ERROR measurement. A plot
+    failure is logged but doesn't change the measurement, which is already made.
     """
     image_name = image_path.name
 
     # Step 1: Read the image
     image = _run_step("Read", image_name, _read_image, image_path)
     if image is _STEP_FAILED:
-        return
+        return _STEP_ERROR
     if image is None:
         logger.error(
             "Could not read image (missing, corrupt, or unsupported format): %s",
             image_name,
         )
-        return
+        return Measurement(MeasurementStatus.UNREADABLE)
 
     # Step 2: Resize
     resized_image = _run_step("Resize", image_name, _resize_to_fixed_width, image)
     if resized_image is _STEP_FAILED:
-        return
+        return _STEP_ERROR
 
     # Step 3: Crop
     cropped_image = _run_step("Crop", image_name, _crop_right_half, resized_image)
     if cropped_image is _STEP_FAILED:
-        return
+        return _STEP_ERROR
 
     # Step 4: Grayscale
     grayscale_image = _run_step(
         "Grayscale", image_name, _convert_to_grayscale, cropped_image
     )
     if grayscale_image is _STEP_FAILED:
-        return
+        return _STEP_ERROR
 
     # Step 5: OTSU threshold
     otsu_thresholded_image = _run_step(
         "Otsu", image_name, _apply_otsu_threshold, grayscale_image
     )
     if otsu_thresholded_image is _STEP_FAILED:
-        return
+        return _STEP_ERROR
 
     # Step 6: Morphological Closing
     morph_closed_image = _run_step(
@@ -177,14 +182,14 @@ def process_image(image_path: Path) -> None:
         otsu_thresholded_image,
     )
     if morph_closed_image is _STEP_FAILED:
-        return
+        return _STEP_ERROR
 
     # Step 7: Dilation
     dilated_image = _run_step(
         "Dilation", image_name, _apply_dilation, morph_closed_image
     )
     if dilated_image is _STEP_FAILED:
-        return
+        return _STEP_ERROR
 
     # Step 8: Canny edge detection + contour extraction
     contour_image = _run_step(
@@ -197,10 +202,10 @@ def process_image(image_path: Path) -> None:
         CANNY_APERTURE_SIZE,
     )
     if contour_image is _STEP_FAILED:
-        return
+        return _STEP_ERROR
 
     # Step 9: Hough Transform + contact-length measurement
-    hough_image_plot = _run_step(
+    hough_result = _run_step(
         "Hough",
         image_name,
         hough_lines.measure_contact_length,
@@ -211,8 +216,9 @@ def process_image(image_path: Path) -> None:
         HOUGH_MAX_LINE_GAP,
         image_name,
     )
-    if hough_image_plot is _STEP_FAILED:
-        return
+    if hough_result is _STEP_FAILED:
+        return _STEP_ERROR
+    hough_image_plot, measurement = hough_result
 
     # Step 10: Plot
     plot_result = _run_step(
@@ -228,8 +234,9 @@ def process_image(image_path: Path) -> None:
         image_name,
     )
     if plot_result is _STEP_FAILED:
-        return
+        return measurement
 
     # Final log messages
     logger.info("Finished processing image [%s]", image_name)
     logger.info("--------------------")
+    return measurement

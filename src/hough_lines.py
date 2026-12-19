@@ -10,6 +10,7 @@ import numpy.typing as npt
 
 import folder_loop
 import random_color
+from measurement import Measurement, MeasurementStatus
 
 logger = logging.getLogger(__name__)
 
@@ -36,14 +37,16 @@ def measure_contact_length(
     min_line_length: int,
     max_line_gap: int,
     image_name: str,
-) -> npt.NDArray[np.uint8]:
+) -> tuple[npt.NDArray[np.uint8], Measurement]:
     """Measure the tool-chip contact length and save the annotated result.
 
     Detects the tool's vertical edge and the chip's horizontal edge in
     contour_image, and saves original_image annotated with the contact length
-    (the vertical distance between them).
+    (the vertical distance between them). A non-positive length is marked
+    SUSPECT and not saved as a result image.
 
-    Returns a 3-channel image of all the raw Hough lines, for the diagnostic plot.
+    Returns a 3-channel image of all the raw Hough lines, for the diagnostic
+    plot, and the frame's Measurement, for the results CSV.
     """
     # NOTE: this function draws directly onto (mutates) `original_image` as
     # part of computing the contact length - it is not treated as read-only.
@@ -63,7 +66,7 @@ def measure_contact_length(
             "No Hough lines detected for %s; skipping contact-length calculation.",
             image_name,
         )
-        return hough_image_plot
+        return hough_image_plot, Measurement(MeasurementStatus.NO_HOUGH_LINES)
 
     cleaned_lines: npt.NDArray[np.int32] = clean_lines(hough_lines)
 
@@ -75,32 +78,54 @@ def measure_contact_length(
         vertical_result: tuple[int, npt.NDArray[np.uint8]] | None = (
             get_vertical_line_y_index(cleaned_lines, contour_image, original_image)
         )
-        if horizontal_result is None:
-            logger.warning("Y Points not found on horizontal line!")
-        elif vertical_result is None:
-            logger.warning("Y Points not found on vertical line!")
-        else:
-            # Both results reference the same (mutated) `original_image`, so
-            # either one already carries both annotations.
-            y_point_of_horizontal, annotated_image = horizontal_result
-            y_point_of_vertical, _ = vertical_result
-
-            contact_length: int = y_point_of_horizontal - y_point_of_vertical
-
-            if contact_length <= 0:
-                logger.warning(
-                    "%s: computed contact length is non-positive (%dpx) - likely "
-                    "horizontal/vertical line misclassification, result is suspect.",
-                    image_name,
-                    contact_length,
-                )
-
-            save_result_image(image_name, annotated_image, contact_length)
-
     except cv2.error as error:
         logger.warning("Not computable! OpenCV error: %s", error)
+        return hough_image_plot, Measurement(MeasurementStatus.OPENCV_ERROR)
 
-    return hough_image_plot
+    horizontal_y = horizontal_result[0] if horizontal_result is not None else None
+    vertical_y = vertical_result[0] if vertical_result is not None else None
+    if horizontal_result is None:
+        logger.warning("Y Points not found on horizontal line!")
+        return hough_image_plot, Measurement(
+            MeasurementStatus.NO_HORIZONTAL_LINE, horizontal_y, vertical_y
+        )
+    if vertical_result is None:
+        logger.warning("Y Points not found on vertical line!")
+        return hough_image_plot, Measurement(
+            MeasurementStatus.NO_VERTICAL_LINE, horizontal_y, vertical_y
+        )
+
+    # Both results reference the same (mutated) `original_image`, so either
+    # one already carries both annotations.
+    y_point_of_horizontal, annotated_image = horizontal_result
+    y_point_of_vertical, _ = vertical_result
+    contact_length: int = y_point_of_horizontal - y_point_of_vertical
+
+    if contact_length <= 0:
+        logger.warning(
+            "%s: computed contact length is non-positive (%dpx) - likely "
+            "horizontal/vertical line misclassification. Marked suspect in the "
+            "results CSV; no result image saved.",
+            image_name,
+            contact_length,
+        )
+        return hough_image_plot, Measurement(
+            MeasurementStatus.SUSPECT,
+            y_point_of_horizontal,
+            y_point_of_vertical,
+            contact_length,
+        )
+
+    logger.info("%s: contact length = %dpx + t", image_name, contact_length)
+    try:
+        save_result_image(image_name, annotated_image, contact_length)
+    except cv2.error as error:
+        logger.warning("Not computable! OpenCV error: %s", error)
+        return hough_image_plot, Measurement(MeasurementStatus.OPENCV_ERROR)
+
+    return hough_image_plot, Measurement(
+        MeasurementStatus.OK, y_point_of_horizontal, y_point_of_vertical, contact_length
+    )
 
 
 def detect_hough_lines(
@@ -112,8 +137,8 @@ def detect_hough_lines(
 ) -> npt.NDArray[np.int32] | None:
     """Detect line segments on a single-channel edge image.
 
-    Each detected line is also drawn onto hough_image_plot. Returns
-    cv2.HoughLinesP's (N, 1, 4) int32 array, or None if nothing is found.
+    Each detected line is also drawn onto hough_image_plot. Returns an
+    (N, 4) int32 array of (x1, y1, x2, y2) segments, or None if nothing is found.
     """
     blurred_contour_image = cv2.GaussianBlur(contour_image, (3, 3), 1)
     hough_lines = cast(
@@ -128,11 +153,13 @@ def detect_hough_lines(
             max_line_gap,
         ),
     )
-    # cv2.HoughLinesP returns None (not an empty array) when no lines are found.
-    if hough_lines is None:
+    # When no lines are found, OpenCV 4 returns None and OpenCV 5 an empty array.
+    if hough_lines is None or hough_lines.size == 0:
         return None
-    for hough_line in hough_lines:
-        x1, y1, x2, y2 = hough_line[0]
+    # OpenCV 4 returns shape (N, 1, 4) and OpenCV 5 returns (N, 4); normalize
+    # to (N, 4) so the rest of the module is independent of the version.
+    hough_lines = hough_lines.reshape(-1, 4)
+    for x1, y1, x2, y2 in hough_lines:
         cv2.line(hough_image_plot, (x1, y1), (x2, y2), HOUGH_PLOT_LINE_COLOR, 3)
     return hough_lines
 
@@ -140,7 +167,7 @@ def detect_hough_lines(
 def clean_lines(hough_lines: npt.NDArray[np.int32]) -> npt.NDArray[np.int32]:
     """Collapse near-duplicate Hough line segments, keeping one line per distinct angle.
 
-    Takes cv2.HoughLinesP's (N, 1, 4) array and returns an (M, 4) array.
+    Takes detect_hough_lines' (N, 4) array and returns an (M, 4) array.
 
     NOTE: the angle is *directed* (atan2 over (-180, 180]), so a segment and
     its reverse count as different angles. That looks like a bug, since
@@ -154,7 +181,7 @@ def clean_lines(hough_lines: npt.NDArray[np.int32]) -> npt.NDArray[np.int32]:
     cleaned_lines: list[tuple[int, int, int, int]] = []
     cleaned_angles: list[float] = []
     for hough_line in hough_lines:
-        x1, y1, x2, y2 = (int(v) for v in hough_line[0])
+        x1, y1, x2, y2 = (int(v) for v in hough_line)
         angle = math.degrees(math.atan2(x2 - x1, y2 - y1))
         is_duplicate_angle = any(
             abs(angle - kept_angle) <= ANGLE_SIMILARITY_THRESHOLD_DEGREES
