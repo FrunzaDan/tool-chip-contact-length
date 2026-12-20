@@ -214,7 +214,7 @@ mypy
 pytest
 ```
 
-The `.vscode/` folder has matching tasks (install, lint and format, type check, tests, clean caches), a debug configuration for `src/main.py`, and Ruff as the format-on-save formatter. The tasks activate `.venv/bin/activate`, so run `./build.sh` once first to create it. More detail is in [`ai_docs/dev_environment.md`](ai_docs/dev_environment.md).
+The `.vscode/` folder has matching tasks (a default build task that runs `./build.sh`, plus install, lint and format, type check, tests, clean caches), a debug configuration for `src/main.py`, pytest in the Test Explorer, and Ruff as the format-on-save formatter. The tasks use `.venv/bin/python`, so run `./build.sh` (or the default build task) once first to create it. More detail is in [`ai_docs/dev_environment.md`](ai_docs/dev_environment.md).
 
 ---
 

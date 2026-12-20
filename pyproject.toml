@@ -1,6 +1,11 @@
-# This project runs as scripts (see run.sh / src/main.py), not as an
-# installed package, so no [build-system] table is declared here - this file
-# exists purely as a PEP 621 dependency manifest, replacing requirements.txt.
+# This project runs as scripts (see run.sh / src/main.py). Nothing imports it
+# as a package; the [build-system] table only lets `pip install -e '.[dev]'`
+# (build.sh, the VS Code task) pull in the dependencies the standard way,
+# instead of relying on pip's legacy setuptools fallback.
+
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
 
 [project]
 name = "tool-chip-contact-length"

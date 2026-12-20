@@ -2,65 +2,66 @@
   "version": "2.0.0",
   "tasks": [
     {
-      "label": "Install Python Dependencies",
+      "label": "Build (build.sh)",
       "type": "shell",
-      "command": "source .venv/bin/activate && pip3 install -e '${workspaceFolder}[dev]'",
-      "group": "build",
-      "detail": "Installs the project and its dev tools (pytest, ruff, mypy) from pyproject.toml",
-      "presentation": {
-        "echo": true,
-        "reveal": "always",
-        "focus": false,
-        "panel": "shared"
-      },
+      "command": "./build.sh",
+      "options": { "cwd": "${workspaceFolder}" },
+      "group": { "kind": "build", "isDefault": true },
+      "detail": "Creates/updates .venv, then runs Ruff (check only), mypy and pytest, the same as on the command line",
+      "presentation": { "reveal": "always", "panel": "shared" },
       "problemMatcher": []
     },
     {
-      "label": "Clean Python Project",
-      "type": "shell",
-      "command": "source .venv/bin/activate && echo 'Cleaning up...' && rm -rf ${workspaceFolder}/.pytest_cache ${workspaceFolder}/.mypy_cache ${workspaceFolder}/.ruff_cache",
-      "group": "none",
-      "detail": "Removes test, type-check, and lint caches",
-      "presentation": {
-        "reveal": "always",
-        "panel": "shared"
-      },
+      "label": "Install Python Dependencies",
+      "type": "process",
+      "command": "${workspaceFolder}/.venv/bin/python",
+      "args": ["-m", "pip", "install", "-e", ".[dev]"],
+      "options": { "cwd": "${workspaceFolder}" },
+      "group": "build",
+      "detail": "Installs the project and its dev tools (pytest, ruff, mypy) from pyproject.toml into .venv",
+      "presentation": { "echo": true, "reveal": "always", "focus": false, "panel": "shared" },
       "problemMatcher": []
     },
     {
       "label": "Lint & Format (ruff)",
       "type": "shell",
-      "command": "source .venv/bin/activate && ruff check --fix ${workspaceFolder} && ruff format ${workspaceFolder}",
+      "command": "\"${workspaceFolder}/.venv/bin/python\" -m ruff check --fix . && \"${workspaceFolder}/.venv/bin/python\" -m ruff format .",
+      "options": { "cwd": "${workspaceFolder}" },
       "group": "build",
-      "detail": "Fixes lint issues and formats all Python code with ruff",
-      "presentation": {
-        "reveal": "always",
-        "panel": "shared"
-      },
+      "detail": "Fixes lint issues and formats all Python code with ruff (modifies files)",
+      "presentation": { "reveal": "always", "panel": "shared" },
       "problemMatcher": []
     },
     {
       "label": "Type Check (mypy)",
-      "type": "shell",
-      "command": "source .venv/bin/activate && cd ${workspaceFolder} && mypy",
+      "type": "process",
+      "command": "${workspaceFolder}/.venv/bin/python",
+      "args": ["-m", "mypy"],
+      "options": { "cwd": "${workspaceFolder}" },
       "group": "build",
       "detail": "Type-checks src/ with mypy (strict, config in pyproject.toml)",
-      "presentation": {
-        "reveal": "always",
-        "panel": "shared"
-      },
+      "presentation": { "reveal": "always", "panel": "shared" },
       "problemMatcher": []
     },
     {
       "label": "Run Tests (pytest)",
-      "type": "shell",
-      "command": "source .venv/bin/activate && cd ${workspaceFolder} && pytest",
-      "group": "test",
+      "type": "process",
+      "command": "${workspaceFolder}/.venv/bin/python",
+      "args": ["-m", "pytest"],
+      "options": { "cwd": "${workspaceFolder}" },
+      "group": { "kind": "test", "isDefault": true },
       "detail": "Runs the pytest suite",
-      "presentation": {
-        "reveal": "always",
-        "panel": "shared"
-      },
+      "presentation": { "reveal": "always", "panel": "shared" },
+      "problemMatcher": []
+    },
+    {
+      "label": "Clean Python Project",
+      "type": "process",
+      "command": "rm",
+      "args": ["-rf", ".pytest_cache", ".mypy_cache", ".ruff_cache"],
+      "options": { "cwd": "${workspaceFolder}" },
+      "detail": "Removes test, type-check, and lint caches",
+      "presentation": { "reveal": "always", "panel": "shared" },
       "problemMatcher": []
     }
   ]

@@ -59,7 +59,7 @@ There is no shared state between images. The only aggregate output is `Output/re
 ```
 build.sh                Dev checks: sets up .venv with the dev extra, then Ruff, mypy, pytest (never runs the app)
 run.sh                  Run script: finds Python 3.11+, creates/uses .venv, installs missing runtime deps, runs the app, logs + summary
-pyproject.toml          PEP 621 manifest: deps (opencv-python, numpy), `dev` extra (pytest, ruff, mypy), tool config. No [build-system]: the app runs as scripts
+pyproject.toml          PEP 621 manifest: deps (opencv-python, numpy), `dev` extra (pytest, ruff, mypy), tool config. [build-system] (setuptools) only so `pip install -e` works; the app runs as scripts
 
 src/                    Flat modules (no package), imported as top-level names, e.g. `import folder_loop`
   main.py               main(): configure_logging(), then folder_loop.process_folder(); returns exit code 0/1

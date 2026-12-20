@@ -9,8 +9,6 @@
       "console": "integratedTerminal",
       "cwd": "${workspaceFolder}/src",
       "justMyCode": true,
-      "preLaunchTask": "Install Python Dependencies",
-      "postDebugTask": "Clean Python Project",
       "args": []
     }
   ]

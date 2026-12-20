@@ -6,7 +6,7 @@ How the project's dependencies, the two Bash scripts (`run.sh` to run, `build.sh
 
 ## Key files / paths
 
-- `pyproject.toml`: PEP 621 manifest with no `[build-system]` table, since the app runs as scripts rather than as an installed package.
+- `pyproject.toml`: PEP 621 manifest. The app runs as scripts, not as an installed package; the `[build-system]` table (setuptools, `setuptools.build_meta`) exists only so `pip install -e '.[dev]'` can install the dependencies the standard way.
   - `requires-python = ">=3.11"`.
   - Runtime deps: `opencv-python>=5.1.0.95`, `numpy>=2.5.5`.
   - `dev` extra: `pytest>=9.2.0`, `ruff>=0.17.7`, `mypy>=2.4.1`.
@@ -17,9 +17,9 @@ How the project's dependencies, the two Bash scripts (`run.sh` to run, `build.sh
 - `src/logging_config.py`: `configure_logging()`, called once by `main()`. See [index.md → Logging](index.md#logging).
 - `tests/`: 31 pytest unit tests in 8 files. See [index.md → Test suite](index.md#test-suite) and [known_gaps.md](known_gaps.md).
 - `.vscode/launch.json`: one F5 debug config, `Python Debugger: main.py`.
-- `.vscode/tasks.json`: five shell tasks (see below).
-- `.vscode/settings.json`: interpreter, import paths, Ruff on save, mypy extension settings.
-- `.vscode/extensions.json`: recommends `ms-python.python`, `charliermarsh.ruff` and `ms-python.mypy-type-checker`.
+- `.vscode/tasks.json`: six tasks (see below); the default build task runs `./build.sh`.
+- `.vscode/settings.json`: interpreter, import paths, pytest Test Explorer, Ruff on save, Ruff and mypy extension settings.
+- `.vscode/extensions.json`: recommends `ms-python.python`, `ms-python.debugpy`, `charliermarsh.ruff` and `ms-python.mypy-type-checker`.
 - `.gitignore`: ignores `.venv`, `Input/`, `Logs/*.log`, `Output/folder_hough_results/*.bmp`, `Output/folder_plot_results/*.png`, `Output/results.csv`, `*.egg-info/`, `.ruff_cache/`, `.mypy_cache/`, `.pytest_cache/` and `.DS_Store`. `Input/Complete_Dataset.zip` (~100 MB, 404 frames) and `Input/uncompress_here` are force-added despite the `Input/` rule, so a clone has the zip but not the extracted `Complete_Dataset/` folder. `Logs/.gitkeep` keeps the empty `Logs/` folder in git.
 
 ## How it works
@@ -57,7 +57,7 @@ All tools run as `"$VENV_PYTHON" -m <tool>`, so no venv activation is needed. La
 
 ### Editable install
 
-`pip install -e '.[dev]'` (quote it in zsh) works without a `[build-system]` table because pip falls back to setuptools. Setuptools auto-discovers `src/` and leaves a git-ignored `src/tool_chip_contact_length.egg-info/`. Nothing imports the project as a package; the install exists to pull in the deps and dev tools.
+`pip install -e '.[dev]'` (quote it in zsh) builds through the declared `setuptools.build_meta` backend (`setuptools>=61`, fetched into pip's isolated build environment). Before 2026-12-20 there was no `[build-system]` table and the install only worked through pip's legacy setuptools fallback. Setuptools auto-discovers `src/` and leaves a git-ignored `src/tool_chip_contact_length.egg-info/`. Nothing imports the project as a package; the install exists to pull in the deps and dev tools.
 
 ### pytest
 
@@ -77,22 +77,24 @@ Run from the repo root: `./build.sh`, `.venv/bin/python -m pytest`, or `pytest` 
 
 ### VS Code
 
-- **`launch.json`:** `Python Debugger: main.py` (`type: debugpy`). Runs `${workspaceFolder}/src/main.py` with cwd `src/` in the integrated terminal, with `justMyCode: true` and no args. The `preLaunchTask` is `Install Python Dependencies` and the `postDebugTask` is `Clean Python Project`, so caches are wiped after every debug session.
-- **`tasks.json`:** every task starts with `source .venv/bin/activate`.
+- **`launch.json`:** `Python Debugger: main.py` (`type: debugpy`). Runs `${workspaceFolder}/src/main.py` with cwd `src/` in the integrated terminal, with `justMyCode: true` and no args. It has no pre- or post-debug task: F5 neither reinstalls dependencies nor wipes caches.
+- **`tasks.json`:** every task runs from `${workspaceFolder}`. Like `build.sh`, the tool tasks call `.venv/bin/python -m <tool>` directly instead of activating the venv.
 
-  | Task | Group | Command (after activate) | Notes |
+  | Task | Group | Command | Notes |
   |---|---|---|---|
-  | `Install Python Dependencies` | build | `pip3 install -e '${workspaceFolder}[dev]'` | Same install as `build.sh` stage 2 |
+  | `Build (build.sh)` | build (default, ⇧⌘B) | `./build.sh` | Same checks as the command line; creates `.venv` if missing |
+  | `Install Python Dependencies` | build | `.venv/bin/python -m pip install -e .[dev]` | Same install as `build.sh` stage 2 |
+  | `Lint & Format (ruff)` | build | `ruff check --fix .` then `ruff format .` | **Modifies files**, unlike `build.sh`'s `--check` |
+  | `Type Check (mypy)` | build | `.venv/bin/python -m mypy` | Same as `build.sh` stage 4 |
+  | `Run Tests (pytest)` | test (default) | `.venv/bin/python -m pytest` | Same as `build.sh` stage 5 |
   | `Clean Python Project` | none | `rm -rf .pytest_cache .mypy_cache .ruff_cache` | Leaves `__pycache__/`, `*.egg-info/`, `.venv`, `Output/`, `Logs/` |
-  | `Lint & Format (ruff)` | build | `ruff check --fix` then `ruff format` on the workspace | **Modifies files**, unlike `build.sh`'s `--check` |
-  | `Type Check (mypy)` | build | `cd ${workspaceFolder} && mypy` | Same as `build.sh` stage 4 |
-  | `Run Tests (pytest)` | test | `cd ${workspaceFolder} && pytest` | Same as `build.sh` stage 5 |
 
 - **`settings.json`:**
   - `python.defaultInterpreterPath` is `${workspaceFolder}/.venv/bin/python` and `python-envs.defaultEnvManager` is venv.
   - `python.analysis.extraPaths: ["src"]` puts `src/` on Pylance's import path, mirroring pytest's `pythonpath`. Return-type and variable-type inlay hints are on.
+  - `python.testing.pytestEnabled: true` (and unittest off) puts the pytest suite in the Test Explorer, using the `[tool.pytest.ini_options]` config.
   - For Python files the formatter is Ruff, with `formatOnSave`. `codeActionsOnSave` runs `source.fixAll.ruff` and `source.organizeImports.ruff` set to `"explicit"`, i.e. on a manual save, not on auto-save.
-  - `mypy-type-checker.importStrategy: fromEnvironment` makes the mypy extension use the mypy installed in the selected interpreter (`.venv`), the same version `build.sh` uses.
+  - `ruff.importStrategy` and `mypy-type-checker.importStrategy` are both `fromEnvironment`, so the extensions use the Ruff and mypy installed in the selected interpreter (`.venv`), the same versions `build.sh` uses. Without it the Ruff extension uses its bundled Ruff, which can format differently from `ruff format --check`.
 
 ## Gotchas / conventions
 
@@ -100,7 +102,7 @@ Run from the repo root: `./build.sh`, `.venv/bin/python -m pytest`, or `pytest` 
   - `run.sh` installs runtime deps only, and only the missing ones.
   - `pip install -e '.[dev]'`, run by `build.sh` and the VS Code task, installs everything every time.
 - **`run.sh`'s check is presence-only.** `pip show` succeeds for any installed version, so an existing `numpy` older than the `>=2.5.5` floor is reported `[OK]` and not upgraded. Run `./build.sh` (or `pip install -e .`) to enforce the floors.
-- **The VS Code tasks assume `.venv` already exists.** `source .venv/bin/activate` fails on a fresh clone, so the debug config's `preLaunchTask` fails too. Run `./build.sh` or `./run.sh` once first; both create `.venv`.
+- **Most VS Code tasks assume `.venv` already exists.** On a fresh clone, run the default build task (`./build.sh`) or `./run.sh` once first; both create `.venv`.
 - **The VS Code tasks and `defaultInterpreterPath` use POSIX venv paths** (`.venv/bin/...`), so they won't work from plain Windows cmd/PowerShell without edits. `run.sh` and `build.sh` require Bash (WSL or Git Bash on Windows) and do handle the `Scripts/python.exe` layout.
 - **The modules in `src/` import each other as top-level names** (`import folder_loop`), so `src/` must be on `sys.path`. Running the script (`python src/main.py`, from any cwd) puts it there automatically, and data paths come from `__file__`, so cwd doesn't matter. `run.sh`'s `cd src` and `launch.json`'s `cwd: src` are therefore not required. Pytest needs `pythonpath = ["src"]` because it doesn't run a script. `python -m src.main` does not work, since `src` is not a package.
 - **Importing modules has one side effect:** importing `folder_loop` (directly, or via `hough_lines`/`plot`/`process_image`) creates `Output/folder_hough_results/` and `Output/folder_plot_results/`. `Output/results.csv` is written only by `process_folder`; `tests/test_folder_loop.py` points it at `tmp_path`. Logging is *not* configured on import, so tests don't create log files.
