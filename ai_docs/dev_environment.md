@@ -91,7 +91,7 @@ Run from the repo root: `./build.sh`, `.venv/bin/python -m pytest`, or `pytest` 
 
 - **`settings.json`:**
   - `python.defaultInterpreterPath` is `${workspaceFolder}/.venv/bin/python` and `python-envs.defaultEnvManager` is venv.
-  - `python.analysis.extraPaths: ["src"]` puts `src/` on Pylance's import path, mirroring pytest's `pythonpath`. Return-type and variable-type inlay hints are on.
+  - `python.analysis.extraPaths: ["src"]` puts `src/` on Pylance's import path, mirroring pytest's `pythonpath`.
   - `python.testing.pytestEnabled: true` (and unittest off) puts the pytest suite in the Test Explorer, using the `[tool.pytest.ini_options]` config.
   - For Python files the formatter is Ruff, with `formatOnSave`. `codeActionsOnSave` runs `source.fixAll.ruff` and `source.organizeImports.ruff` set to `"explicit"`, i.e. on a manual save, not on auto-save.
   - `ruff.importStrategy` and `mypy-type-checker.importStrategy` are both `fromEnvironment`, so the extensions use the Ruff and mypy installed in the selected interpreter (`.venv`), the same versions `build.sh` uses. Without it the Ruff extension uses its bundled Ruff, which can format differently from `ruff format --check`.

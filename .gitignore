@@ -167,3 +167,10 @@ Output/folder_plot_results/*.png
 Output/results.csv
 Input/
 Logs/*.log
+
+# VS Code: commit only the shared project files
+.vscode/*
+!.vscode/settings.json
+!.vscode/tasks.json
+!.vscode/launch.json
+!.vscode/extensions.json
