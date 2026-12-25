@@ -1,6 +1,9 @@
 # Glossary
 
-Domain and computer-vision terms used across `ai_docs/`. Where a term maps to code, the constant or function is given. Values are from `src/` as of 2026-12-19; see [pipeline_parameters.md](pipeline_parameters.md) for all tunables.
+Read when: a machining or computer-vision term is unclear.
+Last verified: 2026-12-25, 35d6374
+
+Domain and computer-vision terms used across `ai_docs/`. Where a term maps to code, the constant or function is given. Values are from `src/` as of 2026-12-19; see [parameters](../pipeline/parameters.md) for all tunables.
 
 ## Machining domain
 
@@ -16,7 +19,7 @@ Domain and computer-vision terms used across `ai_docs/`. Where a term maps to co
 ## Image basics
 
 - **Pixel coordinates**: OpenCV/NumPy images are indexed `[y, x]` with the origin at the top-left, and **y grows downward**. "Lowest point" in the code means the endpoint with the *largest* y.
-- **`shape`**: a NumPy image's `(height, width)` or `(height, width, channels)`. `shape[0]` is the height and `shape[1]` the width, which matters for the dimensionally odd vertical-line test (see [known_gaps.md](known_gaps.md)).
+- **`shape`**: a NumPy image's `(height, width)` or `(height, width, channels)`. `shape[0]` is the height and `shape[1]` the width, which matters for the dimensionally odd vertical-line test (see [known-gaps](../decisions/known-gaps.md)).
 - **BGR**: OpenCV's channel order (blue, green, red), not RGB. All colors in the code are BGR tuples, e.g. red is `(0, 0, 255)`.
 - **Grayscale**: a single-channel 8-bit intensity image (0 = black, 255 = white).
 - **Binary image / mask**: an image with only two values, here 0 and 255. White (foreground) is the bright tool/chip material.
@@ -42,7 +45,7 @@ Domain and computer-vision terms used across `ai_docs/`. Where a term maps to co
   - `minLineLength`: shortest segment kept (`HOUGH_MIN_LINE_LENGTH = 90`).
   - `maxLineGap`: the largest gap bridged within one segment (`HOUGH_MAX_LINE_GAP = 80`).
 
-  When nothing is found it returns `None` in OpenCV 4 and an empty array in OpenCV 5. The output shape is `(N, 1, 4)` in OpenCV 4 but `(N, 4)` in OpenCV 5. `detect_hough_lines` handles both: it returns `None` for either empty form and otherwise reshapes to `(N, 4)` (see [line_detection_and_measurement.md](line_detection_and_measurement.md)).
+  When nothing is found it returns `None` in OpenCV 4 and an empty array in OpenCV 5. The output shape is `(N, 1, 4)` in OpenCV 4 but `(N, 4)` in OpenCV 5. `detect_hough_lines` handles both: it returns `None` for either empty form and otherwise reshapes to `(N, 4)` (see [line-detection](../pipeline/line-detection.md)).
 
 ## Line handling
 
@@ -57,7 +60,7 @@ Domain and computer-vision terms used across `ai_docs/`. Where a term maps to co
 - **Diagnostic plot**: a 2×3 grid of pipeline stages (`Original`, `OTSU BINARY`, `MORPH CLOSING: 4x4`, `DILATION: 3x3`, `CANNY`, `HOUGH LINES`), saved as `Output/folder_plot_results/<stem>.png`.
 - **Results table (`Output/results.csv`)**: one row per processed `.bmp`, rewritten on every run by `folder_loop.process_folder`. Columns `image,status,horizontal_y_px,vertical_y_px,contact_length_px`; values are in resized-frame pixels, the length excludes `t`, and a value that wasn't measured is an empty cell.
 - **Measurement** (`measurement.py`): the frozen dataclass `Measurement(status, horizontal_y, vertical_y, contact_length_px)` holding one frame's result, i.e. one CSV row. `measure_contact_length` returns it alongside the plot image, and `process_image` returns it to the batch loop.
-- **Measurement status** (`MeasurementStatus`, a `StrEnum`): the CSV's `status` column. `ok` (both lines found, length > 0, result image saved), `suspect` (length <= 0, not saved), `no_hough_lines`, `no_horizontal_line`, `no_vertical_line`, `opencv_error` (`cv2.error` while classifying or saving), `unreadable` (`imread` returned `None`) and `error` (a step raised). `ok` does not guarantee a correct length; see the D3 gap in [known_gaps.md](known_gaps.md).
+- **Measurement status** (`MeasurementStatus`, a `StrEnum`): the CSV's `status` column. `ok` (both lines found, length > 0, result image saved), `suspect` (length <= 0, not saved), `no_hough_lines`, `no_horizontal_line`, `no_vertical_line`, `opencv_error` (`cv2.error` while classifying or saving), `unreadable` (`imread` returned `None`) and `error` (a step raised). `ok` does not guarantee a correct length; see the D3 gap in [known-gaps](../decisions/known-gaps.md).
 - **Step / `_run_step`**: one stage of `process_image`, run through a wrapper that logs any exception with a traceback and returns `_STEP_FAILED`.
 - **Sentinel (`_STEP_FAILED`)**: a unique marker value, the single member of the `_StepFailed` enum. It means "the step raised and was logged", as distinct from a step that legitimately returns `None`.
 - **Soft failure**: an expected problem that is logged as a warning or error and handled without raising, e.g. no Hough lines, a line not found, or `imread` returning `None`. Most have their own measurement status.

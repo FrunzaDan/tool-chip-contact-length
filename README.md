@@ -106,7 +106,7 @@ There are no settings files or command-line options. Everything is a module-leve
 | Diagnostic grid layout | `src/plot.py` |
 | Log file location, size and rotation | `src/logging_config.py` |
 
-[`ai_docs/pipeline_parameters.md`](ai_docs/pipeline_parameters.md) explains what each one does and which ones change the measurement.
+[`ai_docs/pipeline/parameters.md`](ai_docs/pipeline/parameters.md) explains what each one does and which ones change the measurement.
 
 ---
 
@@ -214,7 +214,7 @@ mypy
 pytest
 ```
 
-The `.vscode/` folder has matching tasks (a default build task that runs `./build.sh`, plus install, lint and format, type check, tests, clean caches), a debug configuration for `src/main.py`, pytest in the Test Explorer, and Ruff as the format-on-save formatter. The tasks use `.venv/bin/python`, so run `./build.sh` (or the default build task) once first to create it. More detail is in [`ai_docs/dev_environment.md`](ai_docs/dev_environment.md).
+The `.vscode/` folder has matching tasks (a default build task that runs `./build.sh`, plus install, lint and format, type check, tests, clean caches), a debug configuration for `src/main.py`, pytest in the Test Explorer, and Ruff as the format-on-save formatter. The tasks use `.venv/bin/python`, so run `./build.sh` (or the default build task) once first to create it. More detail is in [`ai_docs/workflows/build-and-run.md`](ai_docs/workflows/build-and-run.md).
 
 ---
 
@@ -226,9 +226,9 @@ The `.vscode/` folder has matching tasks (a default build task that runs `./buil
 | [`Documentation/Diagrams/TCCL_General_Flow.jpeg`](Documentation/Diagrams/TCCL_General_Flow.jpeg) | Hand-drawn flow diagram of the whole program |
 | [`Documentation/Images/`](Documentation/Images/) | Example image for each pipeline stage |
 | `Documentation/PDF/TCCL.pages` | The original write-up (an Apple Pages file) |
-| [`ai_docs/index.md`](ai_docs/index.md) | Technical reference: the pipeline step by step with the exact OpenCV calls, logging, error handling |
-| [`ai_docs/line_detection_and_measurement.md`](ai_docs/line_detection_and_measurement.md) | How the two lines are chosen and the length computed |
-| [`ai_docs/known_gaps.md`](ai_docs/known_gaps.md) | Known bugs, empirical workarounds and missing pieces |
+| [`ai_docs/pipeline/steps.md`](ai_docs/pipeline/steps.md) | Technical reference: the pipeline step by step with the exact OpenCV calls |
+| [`ai_docs/pipeline/line-detection.md`](ai_docs/pipeline/line-detection.md) | How the two lines are chosen and the length computed |
+| [`ai_docs/decisions/known-gaps.md`](ai_docs/decisions/known-gaps.md) | Known bugs, empirical workarounds and missing pieces |
 
 ---
 
@@ -241,7 +241,7 @@ The `.vscode/` folder has matching tasks (a default build task that runs `./buil
 - **Exit code.** It stays `0` even if every frame fails; read the CSV or the log's `Results by status` line.
 - **OpenCV versions.** `pyproject.toml` requires `opencv-python>=5.1.0.95`, but the line detection works with both OpenCV 4 and 5: `src/hough_lines.py` normalizes the different output shapes of `cv2.HoughLinesP` (OpenCV 4: `(N, 1, 4)`; OpenCV 5: `(N, 4)`). A test runs the real `HoughLinesP` to guard this.
 
-The full list is in [`ai_docs/known_gaps.md`](ai_docs/known_gaps.md).
+The full list is in [`ai_docs/decisions/known-gaps.md`](ai_docs/decisions/known-gaps.md).
 
 ---
 

@@ -1,8 +1,11 @@
-# Pipeline Tunable Parameters
+# Tunable parameters
+
+Read when: you change a constant and need to know whether it affects the measured length.
+Last verified: 2026-12-25, 35d6374
 
 ## What it is
 
-Every number or setting that controls how an image is processed or how outputs look, as named constants and as literals inlined in calls. Each entry gives its location, value, what it controls, and whether changing it changes the **measured length** (M), only **visuals** (V), **performance** (P), or only **I/O / logging** (IO). The pipeline steps themselves are described in [index.md](index.md), and the Hough step in [line_detection_and_measurement.md](line_detection_and_measurement.md).
+Every number or setting that controls how an image is processed or how outputs look, as named constants and as literals inlined in calls. Each entry gives its location, value, what it controls, and whether changing it changes the **measured length** (M), only **visuals** (V), **performance** (P), or only **I/O / logging** (IO). The pipeline steps themselves are described in [steps](steps.md), and the Hough step in [line-detection](line-detection.md).
 
 ## Key files / paths
 
@@ -61,7 +64,7 @@ Kind: **C** = named `UPPER_CASE` constant, **L** = hard-coded literal.
 | `ANGLE_SIMILARITY_THRESHOLD_DEGREES` `:18` | `4.5` | C | `clean_lines`: drop a segment if within ≤ 4.5° (directed `atan2`) of any kept one | **M** |
 | `HORIZONTAL_LINE_MAX_DY` `:20` | `10` | C | Horizontal if `\|y1 - y2\| < 10` (strict) | **M** |
 | `VERTICAL_LINE_MAX_DX` `:19` | `4` | C | Vertical if `\|x1 - x2\| < 4` (strict) | **M** |
-| vertical position thresholds `:251-252` | `shape[0] / 2`, `shape[1] / 2` | L | `half_height` (455.5 for D1/D2/D4, 261.5 for D3) compared to x; `half_width` (270) compared to `y1` / `x2` | **M** (see [line_detection_and_measurement.md](line_detection_and_measurement.md)) |
+| vertical position thresholds `:251-252` | `shape[0] / 2`, `shape[1] / 2` | L | `half_height` (455.5 for D1/D2/D4, 261.5 for D3) compared to x; `half_width` (270) compared to `y1` / `x2` | **M** (see [line-detection](line-detection.md)) |
 | `HOUGH_PLOT_LINE_COLOR` `:30` | `(0, 0, 255)` | C | Raw Hough lines on the plot's `HOUGH LINES` panel (red, BGR) | V |
 | raw-line thickness `:163` | `3` | L | Same panel; not `LINE_THICKNESS` | V |
 | `LINE_THICKNESS` `:23` | `3` | C | Selected horizontal and vertical lines on the result image | V |
@@ -119,11 +122,11 @@ The output grid is `3 × 380 + 4 × 6 = 1164` px wide and `40 + 2 × (28 + 300) 
 
 ## Gotchas / conventions
 
-- **All M values were tuned by hand** against the single dataset in `Input/Complete_Dataset/` (404 BMP frames: D1/D2/D4 at 768 × 648 and D3 at 1024 × 496). Nothing is derived from the image content. A different setup would likely need most of them re-tuned, not just `RESIZE_WIDTH`. See [known_gaps.md](known_gaps.md).
+- **All M values were tuned by hand** against the single dataset in `Input/Complete_Dataset/` (404 BMP frames: D1/D2/D4 at 768 × 648 and D3 at 1024 × 496). Nothing is derived from the image content. A different setup would likely need most of them re-tuned, not just `RESIZE_WIDTH`. See [known-gaps](../decisions/known-gaps.md).
 - **Coupled values:** the px thresholds (`MIN_CONTOUR_ARC_LENGTH`, Hough length and gap, the classification dx/dy, label offsets) are in resized-image pixels. Changing `RESIZE_WIDTH` rescales the image under them. Changing the crop changes `half_width` in the vertical filter. Changing the dilation iterations moves the outline outward, which shifts both detected edges.
 - **Result units follow `RESIZE_WIDTH`:** reported lengths are in 1080-px-wide-image pixels. Any comparison with older runs or conversion to mm must use the same width. The native-pixel scale also differs between series (D3 frames are wider natively).
-- **Hough output shape:** `detect_hough_lines` reshapes `HoughLinesP`'s output to `(N, 4)`, so the Hough parameters can be used and validated with either OpenCV 4 (`(N, 1, 4)`) or OpenCV 5 (`(N, 4)`). Note which OpenCV version a result count came from (see the 314 vs 307 counts under Validation; 307 = 302 `ok` + 5 `suspect`).
+- **Hough output shape:** `detect_hough_lines` reshapes `HoughLinesP`'s output to `(N, 4)`, so the Hough parameters can be used and validated with either OpenCV 4 (`(N, 1, 4)`) or OpenCV 5 (`(N, 4)`).
 - **Stale plot titles:** `MORPH CLOSING: 4x4` / `DILATION: 3x3` (`plot.py:120-121`) do not update when the kernel constants change.
-- **Validation:** unit tests do not pin any M value to real-data results. After changing one, rerun the full dataset with `./run.sh` and compare the `Results by status` log line and `Output/results.csv` with a previous run's (a full run with OpenCV 5.1.0 gives `ok` = 302, `suspect` = 5, `no_vertical_line` = 94, `no_horizontal_line` = 3: 302 result images, 404 plots, 404 CSV rows; the `clean_lines` NOTE, `hough_lines.py:172-179`, cites 314 successful measurements, measured earlier with both lines found). Also compare per-series values, not just counts, since an `ok` can be wrong (see the D3 gap in [known_gaps.md](known_gaps.md)), and spot-check the plots.
+- **Validation:** unit tests do not pin any M value to real-data results. After changing one, rerun the full dataset with `./run.sh` and compare the `Results by status` log line and `Output/results.csv` with a previous run's ([known results](results.md)). Also compare per-series values, not just counts, since an `ok` can be wrong (see the D3 gap in [known-gaps](../decisions/known-gaps.md)), and spot-check the plots.
 - Tests override some constants with `monkeypatch.setattr(process_image, "MORPH_CLOSE_KERNEL_SIZE", …)` (`tests/test_process_image_steps.py:70-71`). This works because they are read at call time.
 - Convention: new tunables go at the top of their module as named `UPPER_CASE` constants, not inline literals. The literals listed above are existing exceptions.

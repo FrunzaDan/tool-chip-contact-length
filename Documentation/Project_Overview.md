@@ -97,7 +97,7 @@ Each step below has an example image in `Documentation/Images/`. The numbers are
 
 The example images are illustrations from the original write-up. The real result image (step 12) also draws a circle on each line's lowest point, labelled with its Y coordinate, and draws the lines in random bright colours rather than red.
 
-The position test for the vertical line (step 11) is empirical. It compares coordinates against half the image size in a way that looks mixed up, but the "correct" version was tested and rejected the real tool edge. [`ai_docs/line_detection_and_measurement.md`](../ai_docs/line_detection_and_measurement.md) explains exactly what it does.
+The position test for the vertical line (step 11) is empirical. It compares coordinates against half the image size in a way that looks mixed up, but the "correct" version was tested and rejected the real tool edge. [`ai_docs/pipeline/line-detection.md`](../ai_docs/pipeline/line-detection.md) explains exactly what it does.
 
 ### The measurement itself
 
@@ -210,7 +210,7 @@ python src/main.py               # works from any directory
 ./build.sh               # Ruff (lint + format check), mypy, pytest; --skip-tests skips pytest
 ```
 
-It doesn't process the dataset; it only checks the code. The details of `run.sh`, `build.sh` and the VS Code setup are in [`ai_docs/dev_environment.md`](../ai_docs/dev_environment.md).
+It doesn't process the dataset; it only checks the code. The details of `run.sh`, `build.sh` and the VS Code setup are in [`ai_docs/workflows/build-and-run.md`](../ai_docs/workflows/build-and-run.md).
 
 ### Where to change things
 
@@ -220,7 +220,7 @@ It doesn't process the dataset; it only checks the code. The details of `run.sh`
 | Resize width, kernel sizes, iterations, Canny and Hough thresholds | Constants at the top of `src/process_image.py` |
 | Contour blur and minimum outline length | `src/contours.py` |
 | Duplicate-line angle, horizontal / vertical tolerances, annotation style | `src/hough_lines.py` |
-| What each tuning number does | [`ai_docs/pipeline_parameters.md`](../ai_docs/pipeline_parameters.md) |
+| What each tuning number does | [`ai_docs/pipeline/parameters.md`](../ai_docs/pipeline/parameters.md) |
 
 ### OpenCV version
 
@@ -250,7 +250,7 @@ It doesn't process the dataset; it only checks the code. The details of `run.sh`
 - The exit code is 0 even if every frame fails; the CSV and the log's per-status counts show how many did.
 - Every threshold was tuned by hand on this one dataset. Another camera, framing or lighting would probably need re-tuning.
 - Each edge is the *first* line that qualifies, not the best one, and the duplicate removal looks only at angles, not positions. Some frames get no result or a suspect one, which is why the diagnostic plots exist.
-- The full list, with the reasoning behind each item, is in [`ai_docs/known_gaps.md`](../ai_docs/known_gaps.md).
+- The full list, with the reasoning behind each item, is in [`ai_docs/decisions/known-gaps.md`](../ai_docs/decisions/known-gaps.md).
 
 ---
 
@@ -274,4 +274,4 @@ It doesn't process the dataset; it only checks the code. The details of `run.sh`
 | Hough transform | A method for finding straight lines in an image of edges. |
 | `t` | The cutting depth, a constant from the experiment, added to the measured pixel distance. |
 
-For the step-by-step technical walkthrough see [`ai_docs/index.md`](../ai_docs/index.md), and for line detection in detail see [`ai_docs/line_detection_and_measurement.md`](../ai_docs/line_detection_and_measurement.md).
+For the step-by-step technical walkthrough see [`ai_docs/pipeline/steps.md`](../ai_docs/pipeline/steps.md), and for line detection in detail see [`ai_docs/pipeline/line-detection.md`](../ai_docs/pipeline/line-detection.md).

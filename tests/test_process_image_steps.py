@@ -62,7 +62,7 @@ def test_apply_dilation_grows_foreground_region():
 
 def test_apply_morphological_closing_fills_small_gap(monkeypatch):
     # The production kernel/iteration count (4x4, 10 iterations - tuned for
-    # the real dataset, see ai_docs/known_gaps.md) drifts the shape noticeably
+    # the real dataset, see ai_docs/decisions/known-gaps.md) drifts the shape noticeably
     # over that many iterations, which would make this test sensitive to
     # exact pixel positions rather than to the closing behavior itself. Use a
     # small, deterministic kernel/iteration count to test that behavior in
